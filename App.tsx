@@ -12,6 +12,7 @@ import { fetchShopifyOrders, fetchAllUnfulfilledOrders, fetchDecoJobs, fetchSing
 import { isShopifyLineItemActiveForOps } from './services/shopifyLineItems';
 import {
   canTreatOrderAsFulfilledFromProduction,
+  isShippedByCarrierLabel,
   isShopifyOrderClosedForCloud,
   isHiddenFromDefaultDashboard,
   reconcileShopifyOrderFinancialFulfillment,
@@ -682,6 +683,9 @@ const App: React.FC = () => {
                 setToastMsg({ text: `Deco Error: ${decoResult.reason.message}`, type: 'error' });
             }
 
+            const shippedOrderNumbers = new Set<string>(
+                ssResult.status === 'fulfilled' ? ssResult.value.map(s => s.orderNumber) : []
+            );
             if (ssResult.status === 'fulfilled' && ssResult.value.length > 0) {
                 const ssMap = new Map<string, ShipStationTracking>();
                 ssResult.value.forEach(s => ssMap.set(s.orderNumber, s));
@@ -780,7 +784,10 @@ const App: React.FC = () => {
                     if (!isLocallyOpen) continue;
                     if (currentUnfulfilledIds.has(o.id)) continue;
                     const updatedMs = o.updatedAt ? new Date(o.updatedAt).getTime() : 0;
-                    if (!updatedMs || nowMs - updatedMs < STALE_AGE_MS) continue;
+                    // Orders with a ShipStation label are checked straight away:
+                    // they have almost certainly been fulfilled since we last saw them.
+                    const hasLabel = shippedOrderNumbers.has(o.orderNumber);
+                    if (!hasLabel && (!updatedMs || nowMs - updatedMs < STALE_AGE_MS)) continue;
                     allStale.push(o);
                 }
                 allStale.sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
@@ -1928,10 +1935,12 @@ const App: React.FC = () => {
 
           // Segregate fully produced / dispatched orders out of the live queue.
           const hasShippingTracking = shipStationData.has(order.orderNumber);
+          const shippedByLabel = isShippedByCarrierLabel(order.fulfillmentStatus, shipStationData.get(order.orderNumber), order.date);
           const isRefunded = order.fulfillmentStatus === 'refunded';
           const isPhysicallyShipped =
             !isRefunded && (
               order.fulfillmentStatus === 'fulfilled' ||
+              shippedByLabel ||
               (canTreatOrderAsFulfilledFromProduction(order.fulfillmentStatus) &&
                 (currentStatus === 'Shipped' ||
                   currentStatus === 'Invoiced' ||
@@ -1942,7 +1951,9 @@ const App: React.FC = () => {
             : isPhysicallyShipped
               ? 'fulfilled'
               : order.fulfillmentStatus;
-          const effectiveClosedAt = isPhysicallyShipped && !order.closedAt ? (decoJob?.productionDueDate || order.date) : order.closedAt;
+          const effectiveClosedAt = isPhysicallyShipped && !order.closedAt
+            ? (shippedByLabel ? shipStationData.get(order.orderNumber)?.shipDate : undefined) || decoJob?.productionDueDate || order.date
+            : order.closedAt;
 
           const readiness = deriveOrderProductionStatus(currentStatus, eligibleItems);
 
