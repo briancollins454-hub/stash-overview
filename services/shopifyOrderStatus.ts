@@ -88,3 +88,26 @@ export function canTreatOrderAsFulfilledFromProduction(
   const s = (shopifyFulfillmentStatus || '').toLowerCase();
   return s === 'fulfilled' || s === 'restocked';
 }
+
+/**
+ * A whole order shipped through ShipStation counts as sent even while Shopify
+ * still says unfulfilled (ShipStation hasn't written the fulfilment back yet,
+ * or our copy of the order is out of date). Split shipments in ShipStation get
+ * their own numbers ("1234-1"), so an exact order-number match is the whole
+ * order. Partial orders stay open: the rest still has to go.
+ */
+export function isShippedByCarrierLabel(
+  shopifyFulfillmentStatus: string | undefined,
+  label: { shipDate?: string } | undefined,
+  orderDate: string | undefined,
+): boolean {
+  const s = (shopifyFulfillmentStatus || '').toLowerCase();
+  if (s !== 'unfulfilled') return false;
+  if (!label?.shipDate) return false;
+  const shipped = Date.parse(label.shipDate);
+  const ordered = orderDate ? Date.parse(orderDate) : NaN;
+  if (Number.isNaN(shipped)) return false;
+  // A label dated before the order belongs to an older order with the same number.
+  if (!Number.isNaN(ordered) && shipped < ordered - 24 * 60 * 60 * 1000) return false;
+  return true;
+}

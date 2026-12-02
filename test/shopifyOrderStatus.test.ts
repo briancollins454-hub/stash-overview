@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyPartialRefundInactivityRule,
   canTreatOrderAsFulfilledFromProduction,
+  isShippedByCarrierLabel,
   isHiddenFromDefaultDashboard,
   mapShopifyFulfillmentStatusForStash,
   reconcileShopifyOrderFinancialFulfillment,
@@ -105,5 +106,29 @@ describe('canTreatOrderAsFulfilledFromProduction', () => {
 
   it('allows override only when Shopify is fully fulfilled', () => {
     expect(canTreatOrderAsFulfilledFromProduction('fulfilled')).toBe(true);
+  });
+});
+
+describe('isShippedByCarrierLabel', () => {
+  const ordered = '2026-11-28T10:00:00Z';
+  it('treats an unfulfilled order with a ShipStation label as sent', () => {
+    expect(isShippedByCarrierLabel('unfulfilled', { shipDate: '2026-12-01' }, ordered)).toBe(true);
+  });
+  it('keeps partial orders open: the rest still has to go', () => {
+    expect(isShippedByCarrierLabel('partial', { shipDate: '2026-12-01' }, ordered)).toBe(false);
+  });
+  it('needs a label', () => {
+    expect(isShippedByCarrierLabel('unfulfilled', undefined, ordered)).toBe(false);
+    expect(isShippedByCarrierLabel('unfulfilled', {}, ordered)).toBe(false);
+  });
+  it('ignores a label from an older order with the same number', () => {
+    expect(isShippedByCarrierLabel('unfulfilled', { shipDate: '2026-09-01' }, ordered)).toBe(false);
+  });
+  it('a label dated the same day as the order still counts', () => {
+    expect(isShippedByCarrierLabel('unfulfilled', { shipDate: '2026-11-28' }, ordered)).toBe(true);
+  });
+  it('leaves refunded and restocked alone', () => {
+    expect(isShippedByCarrierLabel('refunded', { shipDate: '2026-12-01' }, ordered)).toBe(false);
+    expect(isShippedByCarrierLabel('restocked', { shipDate: '2026-12-01' }, ordered)).toBe(false);
   });
 });
