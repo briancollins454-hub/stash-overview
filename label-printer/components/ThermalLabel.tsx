@@ -103,6 +103,8 @@ export const ThermalLabel: React.FC<ThermalLabelProps> = ({
   const LABEL_HEIGHT_PX = 576;
   const PADDING_X = 16; 
   const QR_SIZE_PX = 62;
+  // The number row is pulled up over the job name line, so the code starts below that line.
+  const QR_TOP_PX = 27;
   const QR_GAP_PX = 10;
 
   // QR code of the order number, so a box can be scanned instead of typed.
@@ -212,8 +214,8 @@ export const ThermalLabel: React.FC<ThermalLabelProps> = ({
                         data-testid="job-number-qr"
                         width={QR_SIZE_PX}
                         height={QR_SIZE_PX}
-                        className="shrink-0 self-end mb-[3px]"
-                        style={{ width: QR_SIZE_PX, height: QR_SIZE_PX, marginLeft: QR_GAP_PX, imageRendering: 'pixelated' }}
+                        className="shrink-0 self-start"
+                        style={{ width: QR_SIZE_PX, height: QR_SIZE_PX, marginLeft: QR_GAP_PX, marginTop: QR_TOP_PX, imageRendering: 'pixelated' }}
                     />
                 )}
             </div>
