@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { Box, Job } from '../types';
 import { AutoFitText } from './AutoFitText';
 
@@ -101,6 +102,21 @@ export const ThermalLabel: React.FC<ThermalLabelProps> = ({
   const LABEL_WIDTH_PX = 384;
   const LABEL_HEIGHT_PX = 576;
   const PADDING_X = 16; 
+  const QR_SIZE_PX = 62;
+  const QR_GAP_PX = 10;
+
+  // QR code of the order number, so a box can be scanned instead of typed.
+  const qrText = (job.jobNumber || '').trim();
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  useEffect(() => {
+    let cancelled = false;
+    if (!qrText) { setQrDataUrl(''); return; }
+    QRCode.toDataURL(qrText, { errorCorrectionLevel: 'M', margin: 0, width: 496, color: { dark: '#000000', light: '#ffffff' } })
+      .then((url) => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(''); });
+    return () => { cancelled = true; };
+  }, [qrText]);
+
 
   const baseClasses = `bg-white text-black relative flex flex-col font-roboto-condensed ${className}`;
   const displayClasses = printing ? '' : 'border border-gray-300 shadow-lg';
@@ -172,13 +188,13 @@ export const ThermalLabel: React.FC<ThermalLabelProps> = ({
                     onChange={(val) => onUpdateJob && onUpdateJob('jobName', val)}
                 />
             </div>
-            {/* Job Number - Moved up significantly (~0.5cm) */}
+            {/* Job Number with a QR code of the same number beside it */}
             <div className="w-full px-4 h-[77px] flex justify-center items-start pt-0 -mt-6 relative z-0">
                 <AutoFitText
-                    key="job-num"
+                    key={qrDataUrl ? "job-num-qr" : "job-num"}
                     text={job.jobNumber}
                     className="tracking-tight"
-                    width={LABEL_WIDTH_PX - (PADDING_X * 2)}
+                    width={LABEL_WIDTH_PX - (PADDING_X * 2) - (qrDataUrl ? QR_SIZE_PX + QR_GAP_PX : 0)}
                     height={75} 
                     maxFontSize={95}
                     minFontSize={40}
@@ -189,6 +205,17 @@ export const ThermalLabel: React.FC<ThermalLabelProps> = ({
                     uppercase={true} 
                     onChange={(val) => onUpdateJob && onUpdateJob('jobNumber', val)}
                 />
+                {qrDataUrl && (
+                    <img
+                        src={qrDataUrl}
+                        alt=""
+                        data-testid="job-number-qr"
+                        width={QR_SIZE_PX}
+                        height={QR_SIZE_PX}
+                        className="shrink-0 self-end mb-[3px]"
+                        style={{ width: QR_SIZE_PX, height: QR_SIZE_PX, marginLeft: QR_GAP_PX, imageRendering: 'pixelated' }}
+                    />
+                )}
             </div>
         </div>
         
