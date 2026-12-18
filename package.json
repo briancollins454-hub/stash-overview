@@ -29,6 +29,7 @@
     "express": "^5.2.1",
     "firebase": "^12.11.0",
     "html5-qrcode": "^2.3.8",
+    "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
     "lucide-react": "^0.460.0",

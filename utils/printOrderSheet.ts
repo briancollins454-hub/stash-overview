@@ -1,4 +1,6 @@
 import { UnifiedOrder } from '../types';
+import { code128Svg } from './code128';
+import { lineItemDecoStatusLabel } from './lineItemDecoStatus';
 import { getNotesForOrder } from '../services/notesService';
 import {
   isEligibleForMapping,
@@ -26,6 +28,12 @@ function renderItemRow(
   const itemJobHtml = i.itemDecoJobId
     ? '<br><span style="color:#555;font-size:11px;font-weight:600;">' +
       'Deco Job: ' + escapeHtml(i.itemDecoJobId) + '</span>'
+    : '';
+  // Where this line has got to in Deco, at the moment the sheet is printed.
+  const decoStatusLabel = mode === 'unfulfilled' ? lineItemDecoStatusLabel(i) : null;
+  const itemStatusHtml = decoStatusLabel
+    ? '<br><span class="item-deco-status" style="color:#111;font-size:11px;font-weight:700;">' +
+      'Status: ' + escapeHtml(decoStatusLabel) + '</span>'
     : '';
   // Already-shipped rows are intentionally desaturated (greyscale image,
   // dimmer typography) so the warehouse eye snaps to the unfulfilled rows
@@ -75,7 +83,7 @@ function renderItemRow(
 
   return '<tr' + rowStyle + '>' +
     '<td style="width:85px;text-align:center;vertical-align:middle;padding:4px;">' + imgHtml + '</td>' +
-    '<td style="' + nameStyle + '">' + escapeHtml(i.name) + propsHtml + skuHtml + eanHtml + itemJobHtml + '</td>' +
+    '<td style="' + nameStyle + '">' + escapeHtml(i.name) + propsHtml + skuHtml + eanHtml + itemJobHtml + itemStatusHtml + '</td>' +
     '<td style="' + qtyCellStyle + '">' + qtyHtml + '</td>' +
     '<td style="' + numCellStyle + '">\u00A3' + unitPrice.toFixed(2) + '</td>' +
     '<td style="' + numCellStyle + '">\u00A3' + lineTotal.toFixed(2) + '</td>' +
@@ -159,11 +167,18 @@ export function buildOrderSheetHtml(order: UnifiedOrder): { css: string; bodyHtm
     ? '<div style="background:#fef2f2;border:2px solid #dc2626;color:#dc2626;padding:6px 10px;font-weight:bold;font-size:12px;text-align:center;margin:4px 0;">\u26A0 NO SHIPPING ADDRESS ON FILE \u2014 Check Shopify / ShipStation</div>'
     : '';
 
+  // Barcode of the order number exactly as ShipStation shows it (digits, no #),
+  // so dispatch can scan the sheet to pull the order up.
+  const orderBarcodeHtml = code128Svg(String(order.shopify.orderNumber ?? '').replace(/^#/, ''), { moduleWidth: 2, height: 44 });
+
   const headerHtml =
     '<table style="width:100%;margin-bottom:6px;border-collapse:collapse;"><tr>' +
     '<td style="vertical-align:top;">' +
       '<img src="https://stashshop.co.uk/cdn/shop/files/stash_shop_text_only_2025_outline_1.svg?v=1753488880" style="max-width:200px;margin-bottom:4px;" />' +
-      '<p style="font-size:28px;font-weight:900;line-height:1;margin:2px 0 8px 0;">#' + order.shopify.orderNumber + '</p>' +
+      '<div style="display:flex;align-items:center;gap:14px;margin:2px 0 8px 0;">' +
+        '<p style="font-size:28px;font-weight:900;line-height:1;margin:0;">#' + order.shopify.orderNumber + '</p>' +
+        orderBarcodeHtml +
+      '</div>' +
       '<table style="font-size:10px;border-collapse:collapse;">' +
         '<tr><td style="padding:1px 8px 1px 0;font-weight:bold;">Date</td><td>' + orderDate + '</td></tr>' +
         '<tr><td style="padding:1px 8px 1px 0;font-weight:bold;">Shipping Method</td><td>' + shippingMethod + '</td></tr>' +
