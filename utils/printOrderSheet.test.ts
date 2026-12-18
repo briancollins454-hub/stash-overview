@@ -126,3 +126,25 @@ describe('buildOrderSheetHtml deco jobs', () => {
     expect(bodyHtml).not.toContain('Deco Job: 1<2&3');
   });
 });
+
+describe('buildOrderSheetHtml barcode and item status', () => {
+  it('prints a barcode of the order number beside it', () => {
+    const { bodyHtml } = buildOrderSheetHtml(order({ items: [line({ id: '1', name: 'Classic Holdall' })] }));
+    expect(bodyHtml).toContain('class="order-barcode"');
+    expect(bodyHtml.indexOf('class="order-barcode"')).toBeGreaterThan(bodyHtml.indexOf('#53489'));
+  });
+
+  it('prints the Deco status under the deco job on an open line', () => {
+    const { bodyHtml } = buildOrderSheetHtml(
+      order({ items: [line({ id: '1', name: 'Classic Holdall', itemDecoJobId: '227611', procurementStatus: 20 })] }),
+    );
+    expect(bodyHtml).toContain('Deco Job: 227611');
+    expect(bodyHtml).toContain('Status: Awaiting stock');
+    expect(bodyHtml.indexOf('Status: Awaiting stock')).toBeGreaterThan(bodyHtml.indexOf('Deco Job: 227611'));
+  });
+
+  it('prints no status on a line with no Deco link', () => {
+    const { bodyHtml } = buildOrderSheetHtml(order({ items: [line({ id: '1', name: 'Plain Socks' })] }));
+    expect(bodyHtml).not.toContain('Status:');
+  });
+});
