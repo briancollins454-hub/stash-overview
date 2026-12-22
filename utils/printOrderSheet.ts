@@ -1,5 +1,5 @@
 import { UnifiedOrder } from '../types';
-import { code128Svg } from './code128';
+import { code128Modules, code128Svg } from './code128';
 import { lineItemDecoStatusLabel } from './lineItemDecoStatus';
 import { getNotesForOrder } from '../services/notesService';
 import {
@@ -13,6 +13,42 @@ import {
 
 function escapeHtml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+/** Room for the barcode up the side of the 2.4in (230px) label, with a little left clear at each end. */
+const LABEL_BARCODE_MAX_LENGTH = 218;
+const LABEL_BARCODE_MODULE = 2;
+/** Any thinner than this and a printed bar stops scanning reliably. */
+const LABEL_BARCODE_MIN_MODULE = 1.3;
+
+/** The order barcode turned on its side for the peel-off label, or '' when it can't be printed big enough to scan. */
+function labelBarcodeSvg(value: string): string {
+  const modules = code128Modules(value).length;
+  if (!modules) return '';
+  const moduleWidth = Math.min(LABEL_BARCODE_MODULE, LABEL_BARCODE_MAX_LENGTH / (modules + 20));
+  if (moduleWidth < LABEL_BARCODE_MIN_MODULE) return '';
+  return code128Svg(value, { moduleWidth, height: 46, vertical: true, className: 'label-barcode' });
+}
+
+/** Smallest the label text goes to: 17px address lines end up about 10px. */
+const LABEL_MIN_SCALE = 0.6;
+
+/**
+ * Shrinks the text on any label where it runs past the bottom, a little at a
+ * time, until it all fits. Labels that already fit are left at full size.
+ */
+export function fitStickers(doc: Document): void {
+  doc.querySelectorAll<HTMLElement>('.sticker').forEach((sticker) => {
+    const text = sticker.querySelector<HTMLElement>('.sticker-text');
+    if (!text) return;
+    const view = doc.defaultView;
+    if (!view) return;
+    const pad = view.getComputedStyle(sticker);
+    const room = sticker.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+    for (let scale = 100; text.offsetHeight > room && scale > LABEL_MIN_SCALE * 100; scale -= 4) {
+      text.style.fontSize = (17 * (scale - 4)) / 100 + 'px';
+    }
+  });
 }
 
 function renderItemRow(
@@ -130,8 +166,13 @@ export function buildOrderSheetHtml(order: UnifiedOrder): { css: string; bodyHtm
     '.saved-notes .note { border-bottom: 1px dotted #ddd; padding: 1px 0; }',
     '.saved-notes .note:last-child { border: none; }',
     '.sticker { width: 3.5in; height: 2.4in; border: none; padding: 16px 14px 12px 14px; overflow: hidden; font-size: 17px; line-height: 1.4; box-sizing: border-box; display: inline-block; word-wrap: break-word; overflow-wrap: break-word; position: relative; }',
+    // Room down the left for the barcode; the text keeps to the right of it.
+    '.sticker.has-barcode { padding-left: 66px; }',
+    '.sticker .label-barcode { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: block; }',
+    // Sizes inside are in em so fitStickers can shrink the lot together.
+    '.sticker-text { font-size: 17px; }',
     '.sticker p { margin: 0; }',
-    '.sticker .note-text { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }',
+    '.sticker .note-text { font-size: 0.765em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }',
     '@media print { .rush, .items-table th, .section-title.pick-title, .section-title.shipped-title, .items-table.shipped-table th, .items-table.shipped-table tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }',
   ].join('\n');
 
@@ -169,7 +210,10 @@ export function buildOrderSheetHtml(order: UnifiedOrder): { css: string; bodyHtm
 
   // Barcode of the order number exactly as ShipStation shows it (digits, no #),
   // so dispatch can scan the sheet to pull the order up.
-  const orderBarcodeHtml = code128Svg(String(order.shopify.orderNumber ?? '').replace(/^#/, ''), { moduleWidth: 2, height: 44 });
+  const barcodeValue = String(order.shopify.orderNumber ?? '').replace(/^#/, '');
+  const orderBarcodeHtml = code128Svg(barcodeValue, { moduleWidth: 2, height: 44 });
+  // The same barcode on the peel-off label, so the parcel can be scanned once it's off the sheet.
+  const labelBarcodeHtml = labelBarcodeSvg(barcodeValue);
 
   const headerHtml =
     '<table style="width:100%;margin-bottom:6px;border-collapse:collapse;"><tr>' +
@@ -196,13 +240,13 @@ export function buildOrderSheetHtml(order: UnifiedOrder): { css: string; bodyHtm
       '</div>' : '') +
     '</td>' +
     '<td style="vertical-align:top;text-align:right;padding:10mm 10mm 0 0;">' +
-      '<div class="sticker">' +
-      '<p style="font-weight:bold;font-size:19px;margin-bottom:4px;">#' + escapeHtml(order.shopify.orderNumber) + ' ' + escapeHtml(order.shopify.customerName) + '</p>' +
-      addrLines.map(function(l) { return '<p style="font-size:17px;">' + l + '</p>'; }).join('') +
-      (addr && addr.phone ? '<p style="font-size:15px;">' + escapeHtml(addr.phone || '') + '</p>' : '') +
-      (orderNote ? '<p style="margin-top:3px;font-weight:bold;font-size:14px;">Note:</p><p class="note-text">' + orderNote + '</p>' : '') +
-      '<p style="margin-top:4px;font-size:15px;">Shipping Paid: <strong>' + shippingCost + '</strong></p>' +
-      '</div>' +
+      '<div class="sticker' + (labelBarcodeHtml ? ' has-barcode' : '') + '">' + labelBarcodeHtml + '<div class="sticker-text">' +
+      '<p style="font-weight:bold;font-size:1.118em;margin-bottom:4px;">#' + escapeHtml(order.shopify.orderNumber) + ' ' + escapeHtml(order.shopify.customerName) + '</p>' +
+      addrLines.map(function(l) { return '<p>' + l + '</p>'; }).join('') +
+      (addr && addr.phone ? '<p style="font-size:0.882em;">' + escapeHtml(addr.phone || '') + '</p>' : '') +
+      (orderNote ? '<p style="margin-top:3px;font-weight:bold;font-size:0.824em;">Note:</p><p class="note-text">' + orderNote + '</p>' : '') +
+      '<p style="margin-top:4px;font-size:0.882em;">Shipping Paid: <strong>' + shippingCost + '</strong></p>' +
+      '</div></div>' +
     '</td>' +
     '</tr></table>';
 
@@ -313,6 +357,7 @@ export function buildOrderSheetHtml(order: UnifiedOrder): { css: string; bodyHtm
 }
 
 function waitForImagesAndPrint(w: Window): void {
+  fitStickers(w.document);
   const images = w.document.querySelectorAll('img');
   if (images.length === 0) {
     w.print();
