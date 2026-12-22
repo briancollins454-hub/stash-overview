@@ -31,6 +31,9 @@ export interface Code128SvgOptions {
   height?: number;
   /** Blank space kept either side, in modules. Scanners need at least 10. */
   quietZoneModules?: number;
+  /** Turn it on its side, to run up the edge of a label. Same bars, same size. */
+  vertical?: boolean;
+  className?: string;
 }
 
 /** An SVG barcode holding exactly `text`, or '' when there is nothing to encode. */
@@ -40,7 +43,10 @@ export function code128Svg(text: string, options: Code128SvgOptions = {}): strin
   const moduleWidth = options.moduleWidth ?? 2;
   const height = options.height ?? 44;
   const quiet = options.quietZoneModules ?? 10;
-  const width = (modules.length + quiet * 2) * moduleWidth;
+  const vertical = options.vertical === true;
+  const length = (modules.length + quiet * 2) * moduleWidth;
+  const width = vertical ? height : length;
+  const tall = vertical ? length : height;
 
   let rects = '';
   let i = 0;
@@ -48,14 +54,18 @@ export function code128Svg(text: string, options: Code128SvgOptions = {}): strin
     if (modules[i] !== '1') { i++; continue; }
     let run = 1;
     while (modules[i + run] === '1') run++;
-    rects += '<rect x="' + (quiet + i) * moduleWidth + '" y="0" width="' + run * moduleWidth + '" height="' + height + '"/>';
+    const at = (quiet + i) * moduleWidth;
+    const thick = run * moduleWidth;
+    rects += vertical
+      ? '<rect x="0" y="' + at + '" width="' + width + '" height="' + thick + '"/>'
+      : '<rect x="' + at + '" y="0" width="' + thick + '" height="' + height + '"/>';
     i += run;
   }
 
   return (
-    '<svg class="order-barcode" xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
-    '" viewBox="0 0 ' + width + ' ' + height + '" shape-rendering="crispEdges" role="img" aria-label="Order barcode">' +
-    '<rect x="0" y="0" width="' + width + '" height="' + height + '" fill="#fff"/>' +
+    '<svg class="' + (options.className ?? 'order-barcode') + '" xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + tall +
+    '" viewBox="0 0 ' + width + ' ' + tall + '" shape-rendering="crispEdges" role="img" aria-label="Order barcode">' +
+    '<rect x="0" y="0" width="' + width + '" height="' + tall + '" fill="#fff"/>' +
     '<g fill="#000">' + rects + '</g></svg>'
   );
 }

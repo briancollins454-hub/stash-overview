@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShopifyOrder, UnifiedOrder } from '../types';
-import { buildOrderSheetHtml } from './printOrderSheet';
+import { code128Modules } from './code128';
+import { buildOrderSheetHtml, fitStickers } from './printOrderSheet';
 
 type Line = ShopifyOrder['items'][number];
 
@@ -134,6 +135,33 @@ describe('buildOrderSheetHtml barcode and item status', () => {
     expect(bodyHtml.indexOf('class="order-barcode"')).toBeGreaterThan(bodyHtml.indexOf('#53489'));
   });
 
+  it('prints the same barcode on the peel-off label, on its side, and keeps the one at the top', () => {
+    const { bodyHtml } = buildOrderSheetHtml(order({ items: [line({ id: '1', name: 'Classic Holdall' })] }));
+    const label = bodyHtml.slice(bodyHtml.indexOf('<div class="sticker'));
+    expect(label.startsWith('<div class="sticker has-barcode"><svg class="label-barcode"')).toBe(true);
+    expect(bodyHtml.match(/class="order-barcode"/g)).toHaveLength(1);
+    expect(bodyHtml.match(/class="label-barcode"/g)).toHaveLength(1);
+    // Black/white pattern read back down the label matches the order number.
+    const rects = [...label.slice(0, label.indexOf('</svg>')).matchAll(/<rect x="0" y="([\d.]+)" width="46" height="([\d.]+)"\/>/g)];
+    const bars = code128Modules('53489').split('');
+    const seen = bars.map(() => '0');
+    for (const [, y, h] of rects) for (let m = +y / 2 - 10; m < (+y + +h) / 2 - 10; m++) seen[m] = '1';
+    expect(seen.join('')).toBe(bars.join(''));
+  });
+
+  it('leaves the # off the label barcode and prints no barcode when there is no usable number', () => {
+    const items = [line({ id: '1', name: 'Classic Holdall' })];
+    const base = order({ items });
+    const withHash = buildOrderSheetHtml({ ...base, shopify: { ...base.shopify, orderNumber: '#53489' } });
+    const svg = (html: string) => html.match(/<svg class="label-barcode".*?<\/svg>/)?.[0];
+    expect(svg(withHash.bodyHtml)).toBe(svg(buildOrderSheetHtml(base).bodyHtml));
+    for (const bad of ['', 'AN-ORDER-NUMBER-FAR-TOO-LONG-TO-SCAN']) {
+      const { bodyHtml } = buildOrderSheetHtml({ ...base, shopify: { ...base.shopify, orderNumber: bad } });
+      expect(bodyHtml).toContain('<div class="sticker"><div class="sticker-text">');
+      expect(bodyHtml).not.toContain('label-barcode');
+    }
+  });
+
   it('prints the Deco status under the deco job on an open line', () => {
     const { bodyHtml } = buildOrderSheetHtml(
       order({ items: [line({ id: '1', name: 'Classic Holdall', itemDecoJobId: '227611', procurementStatus: 20 })] }),
@@ -146,5 +174,32 @@ describe('buildOrderSheetHtml barcode and item status', () => {
   it('prints no status on a line with no Deco link', () => {
     const { bodyHtml } = buildOrderSheetHtml(order({ items: [line({ id: '1', name: 'Plain Socks' })] }));
     expect(bodyHtml).not.toContain('Status:');
+  });
+});
+
+describe('fitStickers', () => {
+  // The label has 200px of room; the text is `lines` lines tall at whatever size it is set to.
+  function label(lines: number): HTMLElement {
+    document.body.innerHTML = '<div class="sticker"><div class="sticker-text" style="font-size:17px"></div></div>';
+    const sticker = document.querySelector<HTMLElement>('.sticker')!;
+    const text = document.querySelector<HTMLElement>('.sticker-text')!;
+    Object.defineProperty(sticker, 'clientHeight', { value: 200 });
+    Object.defineProperty(text, 'offsetHeight', { get: () => lines * parseFloat(text.style.fontSize) * 1.4 });
+    fitStickers(document);
+    return text;
+  }
+
+  it('leaves a label that fits at full size', () => {
+    expect(label(6).style.fontSize).toBe('17px');
+  });
+
+  it('shrinks a long one until all of it fits', () => {
+    const text = label(11);
+    expect(parseFloat(text.style.fontSize)).toBeLessThan(17);
+    expect(text.offsetHeight).toBeLessThanOrEqual(200);
+  });
+
+  it('never goes too small to read', () => {
+    expect(parseFloat(label(40).style.fontSize)).toBeCloseTo(17 * 0.6, 5);
   });
 });
