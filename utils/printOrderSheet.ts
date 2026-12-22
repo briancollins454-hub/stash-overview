@@ -44,7 +44,7 @@ export function fitStickers(doc: Document): void {
     const view = doc.defaultView;
     if (!view) return;
     const pad = view.getComputedStyle(sticker);
-    const room = sticker.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+    const room = sticker.clientHeight - (parseFloat(pad.paddingTop) || 0) - (parseFloat(pad.paddingBottom) || 0);
     for (let scale = 100; text.offsetHeight > room && scale > LABEL_MIN_SCALE * 100; scale -= 4) {
       text.style.fontSize = (17 * (scale - 4)) / 100 + 'px';
     }
